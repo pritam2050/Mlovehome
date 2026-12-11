@@ -1,0 +1,30 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Midnight Slate & Warm Copper IoT Palette (Dark)
+val SlateVoid = Color(0xFF0A0F1E)
+val SlateSurface = Color(0xFF11182B)
+val SlateElevated = Color(0xFF1A243D)
+val SlateBorder = Color(0xFF283554)
+val CopperGlow = Color(0xFFFF6B4A)
+val CopperMuted = Color(0xFF3E221D)
+val ElectricCyan = Color(0xFF38BDF8)
+val CyanMuted = Color(0xFF132D42)
+val MintOnline = Color(0xFF22C55E)
+val AmberWarn = Color(0xFFF59E0B)
+val RoseOffline = Color(0xFFF43F5E)
+val TextPrimaryDark = Color(0xFFF1F5F9)
+val TextSecondaryDark = Color(0xFF94A3B8)
+
+// Warm Alabaster & Terracotta IoT Palette (Light)
+val AlabasterBg = Color(0xFFF6F7FA)
+val CrispCard = Color(0xFFFFFFFF)
+val SoftSlateSurface = Color(0xFFEDF1F7)
+val SoftBorder = Color(0xFFD8E0EC)
+val TerracottaPrimary = Color(0xFFE05234)
+val TerracottaContainer = Color(0xFFFFE5DF)
+val OceanCyan = Color(0xFF0284C7)
+val OceanCyanContainer = Color(0xFFE0F2FE)
+val TextPrimaryLight = Color(0xFF0F172A)
+val TextSecondaryLight = Color(0xFF475569)

@@ -1,0 +1,486 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPhoneId(phone) {
+      return phone is string && phone.size() >= 8 && phone.size() <= 20 && phone.matches('^\\+[1-9][0-9]{6,15}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'pritammahapatra2050@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function callerUserDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Active check: suspended/removed family members (isActive == false) are instantly blocked.
+    function isCallerActive() {
+      return isSignedIn() && (
+        !callerUserDocExists() ||
+        callerUserDoc().get('isActive', true) == true
+      );
+    }
+
+    // Shared Home ID: ownerUid for both Home Owner (including legacy docs missing homeId)
+    // and their active Family Members.
+    function callerHomeId() {
+      return callerUserDocExists()
+        ? (callerUserDoc().get('homeId', '') != '' ? callerUserDoc().get('homeId', request.auth.uid) : request.auth.uid)
+        : request.auth.uid;
+    }
+
+    // Home Owner check: permits active OWNER, ADMIN, legacy 'user', or pre-existing docs missing role.
+    function isHomeOwner() {
+      return isSignedIn() &&
+             isCallerActive() && (
+               !callerUserDocExists() ||
+               callerUserDoc().get('role', 'OWNER') in ['OWNER', 'ADMIN', 'user', 'admin', ''] ||
+               callerUserDoc().get('homeId', '') == request.auth.uid
+             ) && (
+               !callerUserDocExists() ||
+               callerUserDoc().get('role', 'OWNER') != 'FAMILY_MEMBER'
+             );
+    }
+
+    function isValidPhoneLookup(data) {
+      return data.keys().hasAll(['email', 'uid', 'createdAt']) &&
+             data.keys().hasOnly(['email', 'uid', 'createdAt', 'updatedAt']) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 254 &&
+             data.role in ['OWNER', 'FAMILY_MEMBER', 'ADMIN', 'user', 'admin'] &&
+             (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 60)) &&
+             (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 60)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+             (!('homeId' in data) || (data.homeId is string && data.homeId.size() <= 128)) &&
+             (!('isActive' in data) || data.isActive is bool) &&
+             (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidRoom(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('homeId' in data) || (data.homeId is string && data.homeId.size() >= 1 && data.homeId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidDevice(data) {
+      return data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('homeId' in data) || (data.homeId is string && data.homeId.size() >= 1 && data.homeId.size() <= 128)) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.macAddress is string && data.macAddress.size() >= 1 && data.macAddress.size() <= 32 &&
+             (!('localIp' in data) || (data.localIp is string && data.localIp.size() <= 45)) &&
+             (!('boardType' in data) || data.boardType in ['ESP32', 'ESP8266']) &&
+             data.status in ['online', 'offline'] &&
+             (!('firmwareVersion' in data) || (data.firmwareVersion is string && data.firmwareVersion.size() <= 32)) &&
+             (!('rssi' in data) || (data.rssi is int && data.rssi >= -120 && data.rssi <= 0)) &&
+             (!('wifiConnected' in data) || data.wifiConnected is bool) &&
+             (!('lastSeen' in data) || (data.lastSeen is timestamp && data.lastSeen <= request.time)) &&
+             (!('relays' in data) || data.relays is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidEndpoint(data) {
+      return data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('homeId' in data) || (data.homeId is string && data.homeId.size() >= 1 && data.homeId.size() <= 128)) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.type in ['5v_relay', 'analog_sensor'] &&
+             data.pin is string && data.pin.size() >= 1 && data.pin.size() <= 12 &&
+             data.relayState is bool &&
+             data.analogValue is int && data.analogValue >= 0 && data.analogValue <= 4095 &&
+             (!('unit' in data) || (data.unit is string && data.unit.size() <= 16)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidAdminNotification(data) {
+      return data.type in ['node_unassigned', 'access_request', 'firmware_alert'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+             (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() <= 128)) &&
+             (!('requesterUid' in data) || (data.requesterUid is string && data.requesterUid.size() <= 128)) &&
+             (!('requesterEmail' in data) || (data.requesterEmail is string && data.requesterEmail.size() <= 254)) &&
+             data.resolved is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function belongsToCallerHome(docData) {
+      return isCallerActive() && (
+        docData.userId == request.auth.uid ||
+        (callerHomeId() != '' && 'homeId' in docData && docData.homeId == callerHomeId())
+      );
+    }
+
+    function roomBelongsToCallerHome(roomId) {
+      return roomId == 'unassigned' || (
+        exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        belongsToCallerHome(get(/databases/$(database)/documents/rooms/$(roomId)).data)
+      );
+    }
+
+    function deviceBelongsToCallerHome(deviceId) {
+      return exists(/databases/$(database)/documents/devices/$(deviceId)) &&
+             belongsToCallerHome(get(/databases/$(database)/documents/devices/$(deviceId)).data);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Minimal phone-to-email lookup for unified mobile login.
+    // Single-document get is allowed; collection listing is strictly blocked to prevent scraping.
+    match /phone_lookup/{phone} {
+      allow get: if isValidPhoneId(phone);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidPhoneId(phone) &&
+                       isValidPhoneLookup(incoming()) && (
+                         isAdmin() ||
+                         (isCallerActive() && incoming().uid == request.auth.uid) ||
+                         (isHomeOwner() &&
+                          incoming().uid != request.auth.uid &&
+                          getAfter(/databases/$(database)/documents/users/$(incoming().uid)).data.homeId == request.auth.uid &&
+                          getAfter(/databases/$(database)/documents/users/$(incoming().uid)).data.role == 'FAMILY_MEMBER' &&
+                          getAfter(/databases/$(database)/documents/users/$(incoming().uid)).data.addedBy == request.auth.uid)
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidPhoneId(phone) &&
+                       isValidPhoneLookup(incoming()) && (
+                         isAdmin() ||
+                         (isCallerActive() && existing().uid == request.auth.uid && incoming().uid == request.auth.uid)
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidPhoneId(phone) && (
+                         isAdmin() ||
+                         (isCallerActive() && existing().uid == request.auth.uid) ||
+                         (isHomeOwner() &&
+                          exists(/databases/$(database)/documents/users/$(existing().uid)) &&
+                          get(/databases/$(database)/documents/users/$(existing().uid)).data.homeId == request.auth.uid &&
+                          get(/databases/$(database)/documents/users/$(existing().uid)).data.role == 'FAMILY_MEMBER')
+                       );
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        (isHomeOwner() &&
+         'homeId' in existing() &&
+         existing().homeId == request.auth.uid &&
+         existing().role == 'FAMILY_MEMBER')
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        isAdmin() ||
+        (isHomeOwner() &&
+         resource.data.homeId == request.auth.uid &&
+         resource.data.role == 'FAMILY_MEMBER')
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'firstName', 'lastName', 'email', 'role', 'displayName',
+                         'phoneNumber', 'phoneVerified', 'homeId', 'isActive', 'addedBy',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUser(incoming()) && (
+                         isAdmin() ||
+                         // Self-initialization as Home Owner
+                         (request.auth.uid == userId &&
+                          incoming().uid == request.auth.uid &&
+                          incoming().role in ['OWNER', 'user'] &&
+                          (!('homeId' in incoming()) || incoming().homeId == request.auth.uid) &&
+                          (!('isActive' in incoming()) || incoming().isActive == true) &&
+                          (!('addedBy' in incoming()) || incoming().addedBy == '')) ||
+                         // Home Owner creating a Family Member in their shared home
+                         (isHomeOwner() &&
+                          userId != request.auth.uid &&
+                          incoming().uid == userId &&
+                          incoming().role == 'FAMILY_MEMBER' &&
+                          incoming().homeId == request.auth.uid &&
+                          incoming().addedBy == request.auth.uid &&
+                          incoming().isActive == true)
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) && (
+                         isAdmin() ||
+                         // Active user updating own safe profile fields (cannot escalate role or tamper homeId/isActive)
+                         (request.auth.uid == userId &&
+                          isCallerActive() &&
+                          incoming().uid == request.auth.uid &&
+                          (
+                            (incoming().email == existing().email &&
+                             incoming().createdAt == existing().createdAt &&
+                             incoming().role == existing().role &&
+                             incoming().get('homeId', '') == existing().get('homeId', '') &&
+                             incoming().get('isActive', true) == existing().get('isActive', true) &&
+                             incoming().get('addedBy', '') == existing().get('addedBy', '') &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'firstName', 'lastName', 'displayName', 'phoneNumber', 'phoneVerified', 'updatedAt'
+                             ])) ||
+                            // Owner Auto-Heal for pre-existing Owner profiles missing role/homeId/isActive
+                            (existing().get('role', '') != 'FAMILY_MEMBER' &&
+                             (!('homeId' in existing()) || existing().get('homeId', '') == '' ||
+                              !('role' in existing()) || existing().get('role', '') in ['', 'user'] ||
+                              !('isActive' in existing())) &&
+                             incoming().role in ['OWNER', existing().get('role', 'OWNER')] &&
+                             incoming().homeId == request.auth.uid &&
+                             incoming().isActive == true &&
+                             incoming().get('addedBy', '') == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'uid', 'email', 'firstName', 'lastName', 'displayName',
+                               'homeId', 'role', 'isActive', 'addedBy', 'createdAt', 'updatedAt'
+                             ]))
+                          )) ||
+                         // Home Owner suspending, re-enabling, or removing their own Family Member
+                         (isHomeOwner() &&
+                          userId != request.auth.uid &&
+                          existing().role == 'FAMILY_MEMBER' &&
+                          existing().get('homeId', '') == request.auth.uid &&
+                          incoming().uid == existing().uid &&
+                          incoming().email == existing().email &&
+                          incoming().role == existing().role &&
+                          incoming().get('addedBy', '') == existing().get('addedBy', '') &&
+                          incoming().createdAt == existing().createdAt &&
+                          (
+                            (incoming().homeId == existing().homeId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])) ||
+                            (incoming().isActive == false &&
+                             incoming().homeId == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'homeId', 'updatedAt']))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) && (isAdmin() || belongsToCallerHome(existing()));
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isCallerActive() && (
+          resource.data.userId == request.auth.uid ||
+          (callerHomeId() != '' && resource.data.homeId == callerHomeId())
+        ))
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().keys().hasAll(['name', 'icon', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['name', 'icon', 'userId', 'homeId', 'createdAt', 'updatedAt']) &&
+                       isValidRoom(incoming()) && (
+                         isAdmin() ||
+                         (isCallerActive() &&
+                          callerHomeId() != '' &&
+                          incoming().userId == request.auth.uid &&
+                          (!('homeId' in incoming()) || incoming().homeId == callerHomeId()))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) && (
+                         isAdmin() ||
+                         (belongsToCallerHome(existing()) &&
+                          incoming().userId == existing().userId &&
+                          incoming().createdAt == existing().createdAt && (
+                            (incoming().get('homeId', '') == existing().get('homeId', '') &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'updatedAt'])) ||
+                            (existing().userId == request.auth.uid &&
+                             !('homeId' in existing()) &&
+                             incoming().homeId == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['homeId', 'updatedAt']))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (isAdmin() || belongsToCallerHome(existing()));
+    }
+
+    match /devices/{deviceId} {
+      // Single-document get permitted by exact unguessable deviceId so NodeMCU REST pollDevices()
+      // can read `relays.{pin}` states reliably; collection list stays strictly private to home members.
+      allow get: if isValidId(deviceId);
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isCallerActive() && (
+          resource.data.userId == request.auth.uid ||
+          (callerHomeId() != '' && resource.data.homeId == callerHomeId())
+        ))
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(deviceId) &&
+                       incoming().keys().hasAll(['roomId', 'userId', 'name', 'macAddress', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'roomId', 'userId', 'homeId', 'name', 'macAddress', 'localIp',
+                         'boardType', 'status', 'firmwareVersion', 'rssi', 'wifiConnected',
+                         'lastSeen', 'relays', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDevice(incoming()) && (
+                         isAdmin() ||
+                         (isCallerActive() &&
+                          callerHomeId() != '' &&
+                          incoming().userId == request.auth.uid &&
+                          (!('homeId' in incoming()) || incoming().homeId == callerHomeId()) &&
+                          roomBelongsToCallerHome(incoming().roomId))
+                       );
+
+      allow update: if isValidId(deviceId) &&
+                       isValidDevice(incoming()) && (
+                         (isSignedIn() && (
+                           isAdmin() ||
+                           (belongsToCallerHome(existing()) &&
+                            incoming().userId == existing().userId &&
+                            incoming().createdAt == existing().createdAt && (
+                              (incoming().get('homeId', '') == existing().get('homeId', '') &&
+                               roomBelongsToCallerHome(incoming().roomId) &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'roomId', 'name', 'macAddress', 'localIp', 'boardType', 'status',
+                                 'firmwareVersion', 'rssi', 'wifiConnected', 'lastSeen', 'relays', 'updatedAt'
+                               ])) ||
+                              (existing().userId == request.auth.uid &&
+                               !('homeId' in existing()) &&
+                               incoming().homeId == request.auth.uid &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['homeId', 'updatedAt']))
+                            ))
+                         )) ||
+                         // Scoped NodeMCU telemetry heartbeat: existing device only, server REQUEST_TIME lastSeen,
+                         // strictly limited to localIp/rssi/wifiConnected/lastSeen with owner, relays & metadata immutable.
+                         (incoming().userId == existing().userId &&
+                          incoming().get('homeId', '') == existing().get('homeId', '') &&
+                          incoming().get('relays', {}) == existing().get('relays', {}) &&
+                          incoming().roomId == existing().roomId &&
+                          incoming().name == existing().name &&
+                          incoming().macAddress == existing().macAddress &&
+                          incoming().status == existing().status &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().lastSeen == request.time &&
+                          incoming().wifiConnected == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['localIp', 'rssi', 'wifiConnected', 'lastSeen']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(deviceId) && (isAdmin() || belongsToCallerHome(existing()));
+    }
+
+    match /endpoints/{endpointId} {
+      allow get: if isSignedIn() && isValidId(endpointId) && (isAdmin() || belongsToCallerHome(existing()));
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isCallerActive() && (
+          resource.data.userId == request.auth.uid ||
+          (callerHomeId() != '' && resource.data.homeId == callerHomeId())
+        ))
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(endpointId) &&
+                       incoming().keys().hasAll(['deviceId', 'userId', 'name', 'type', 'pin', 'relayState', 'analogValue', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'deviceId', 'userId', 'homeId', 'name', 'type', 'pin',
+                         'relayState', 'analogValue', 'unit', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidEndpoint(incoming()) && (
+                         isAdmin() ||
+                         (isCallerActive() &&
+                          callerHomeId() != '' &&
+                          incoming().userId == request.auth.uid &&
+                          (!('homeId' in incoming()) || incoming().homeId == callerHomeId()) &&
+                          deviceBelongsToCallerHome(incoming().deviceId))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(endpointId) &&
+                       isValidEndpoint(incoming()) && (
+                         isAdmin() ||
+                         (belongsToCallerHome(existing()) &&
+                          incoming().userId == existing().userId &&
+                          incoming().deviceId == existing().deviceId &&
+                          incoming().createdAt == existing().createdAt && (
+                            (incoming().get('homeId', '') == existing().get('homeId', '') && (
+                              // Action: Toggle 5V relay state
+                              (existing().type == '5v_relay' &&
+                               incoming().type == existing().type &&
+                               incoming().pin == existing().pin &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['relayState', 'updatedAt'])) ||
+                              // Action: Sync analogRead(A0) telemetry
+                              (existing().type == 'analog_sensor' &&
+                               incoming().type == existing().type &&
+                               incoming().pin == existing().pin &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['analogValue', 'unit', 'updatedAt'])) ||
+                              // Action: Rename or remap endpoint
+                              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'pin', 'unit', 'updatedAt'])
+                            )) ||
+                            (existing().userId == request.auth.uid &&
+                             !('homeId' in existing()) &&
+                             incoming().homeId == request.auth.uid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['homeId', 'updatedAt']))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(endpointId) && (isAdmin() || belongsToCallerHome(existing()));
+    }
+
+    match /admin_notifications/{notificationId} {
+      allow get, list, update, delete: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().keys().hasAll(['type', 'title', 'message', 'resolved', 'createdAt']) &&
+                       incoming().keys().hasOnly(['type', 'title', 'message', 'deviceId', 'requesterUid', 'requesterEmail', 'resolved', 'createdAt', 'updatedAt']) &&
+                       isValidAdminNotification(incoming()) &&
+                       (isAdmin() || (incoming().requesterUid == request.auth.uid && incoming().resolved == false));
+    }
+  }
+}

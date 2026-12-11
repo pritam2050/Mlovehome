@@ -1,0 +1,326 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Smart home user profile with shared homeId and RBAC role metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "User first name."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "User last name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase trimmed email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER", "FAMILY_MEMBER", "ADMIN", "user", "admin"],
+          "description": "Role-based access control role."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full display name."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Normalized E.164 mobile number (e.g., +919876543210)."
+        },
+        "phoneVerified": {
+          "type": "boolean",
+          "description": "Whether phone OTP verification succeeded."
+        },
+        "homeId": {
+          "type": "string",
+          "description": "Shared home identifier (ownerUid for both Owner and active Family Members)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the user's home access is currently active."
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Owner UID who provisioned this family member account (empty for Owners)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "PhoneLookup": {
+      "title": "PhoneLookup",
+      "description": "Minimal normalized phone-to-email mapping enabling mobile number + password login without exposing user profiles.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase email associated with the E.164 phone document ID."
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["email", "uid", "createdAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A room in a shared smart home containing NodeMCU devices.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the room (e.g., Living Room)."
+        },
+        "icon": {
+          "type": "string",
+          "description": "Material icon identifier for the room."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID."
+        },
+        "homeId": {
+          "type": "string",
+          "description": "Shared home owner UID scoping access for Owner and active Family Members."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["name", "icon", "userId", "createdAt"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "NodeMCU microcontroller node registered in a shared home room or unassigned pool.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Assigned room document ID, or 'unassigned'."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID, or 'unassigned' for unclaimed nodes."
+        },
+        "homeId": {
+          "type": "string",
+          "description": "Shared home owner UID scoping access for Owner and active Family Members."
+        },
+        "name": {
+          "type": "string",
+          "description": "Friendly name of the NodeMCU controller."
+        },
+        "macAddress": {
+          "type": "string",
+          "description": "Hardware MAC address of the ESP32/ESP8266."
+        },
+        "localIp": {
+          "type": "string",
+          "description": "Optional local LAN IP address for direct HTTP calls."
+        },
+        "boardType": {
+          "type": "string",
+          "enum": ["ESP32", "ESP8266"],
+          "description": "Microcontroller architecture (ESP32 or ESP8266)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "offline"],
+          "description": "Current connectivity state of the NodeMCU."
+        },
+        "firmwareVersion": {
+          "type": "string",
+          "description": "Firmware build version string."
+        },
+        "rssi": {
+          "type": "integer",
+          "description": "Wi-Fi RSSI signal strength in dBm."
+        },
+        "wifiConnected": {
+          "type": "boolean",
+          "description": "Whether the NodeMCU reported active Wi-Fi connectivity."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written by the NodeMCU heartbeat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["roomId", "userId", "name", "macAddress", "status", "createdAt"]
+    },
+    "Endpoint": {
+      "title": "Endpoint",
+      "description": "NodeMCU GPIO endpoint representing a 5V relay or analogRead(A0) sensor.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "Parent NodeMCU device document ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Creator UID or 'unassigned'."
+        },
+        "homeId": {
+          "type": "string",
+          "description": "Shared home owner UID scoping access for Owner and active Family Members."
+        },
+        "name": {
+          "type": "string",
+          "description": "Friendly label for the relay or sensor."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["5v_relay", "analog_sensor"],
+          "description": "Endpoint hardware type."
+        },
+        "pin": {
+          "type": "string",
+          "description": "NodeMCU GPIO pin label (e.g., D1, D2, A0)."
+        },
+        "relayState": {
+          "type": "boolean",
+          "description": "Current boolean state for 5V relay endpoints."
+        },
+        "analogValue": {
+          "type": "integer",
+          "description": "Current ADC numeric reading for analog sensors."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Optional display unit for analog readings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["deviceId", "userId", "name", "type", "pin", "relayState", "analogValue", "createdAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Global admin alert for unassigned NodeMCUs or user access requests.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["node_unassigned", "access_request", "firmware_alert"],
+          "description": "Category of the administrative notification."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short notification headline."
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed notification description."
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Optional related NodeMCU device ID."
+        },
+        "requesterUid": {
+          "type": "string",
+          "description": "Optional UID of requesting user."
+        },
+        "requesterEmail": {
+          "type": "string",
+          "description": "Optional email of requesting user."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether the admin has resolved this alert."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["type", "title", "message", "resolved", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Per-user profile, shared homeId, active flag, and RBAC role record."
+    },
+    "/phone_lookup/{phone}": {
+      "schema": { "$ref": "#/entities/PhoneLookup" },
+      "description": "E.164 phone-to-email lookup document for unified mobile + password sign-in."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Rooms scoped to a shared homeId."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "NodeMCU microcontroller nodes scoped to a shared homeId or unassigned pool."
+    },
+    "/endpoints/{endpointId}": {
+      "schema": { "$ref": "#/entities/Endpoint" },
+      "description": "5V relays and analogRead(A0) sensor endpoints scoped to a shared homeId."
+    },
+    "/admin_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Administrative alerts for unassigned hardware and access approvals."
+    }
+  }
+}

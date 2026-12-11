@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Explicitly allow cleartext HTTP to the ESP32/ESP8266 captive SoftAP gateway (192.168.4.1) -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.4.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+
+    <!-- Allow cleartext HTTP for dynamic local LAN NodeMCU IP addresses (e.g., 192.168.x.x / 10.x.x.x)
+         while all Firebase & Cloud endpoints continue using HTTPS -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

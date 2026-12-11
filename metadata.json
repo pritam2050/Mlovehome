@@ -1,0 +1,6 @@
+{
+  "name": "MyLoveHome",
+  "description": "Smart home IoT controller for NodeMCU relays, A0 analog sensors, BLE Wi-Fi provisioning, and Firebase real-time sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
